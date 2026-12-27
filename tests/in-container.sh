@@ -29,5 +29,19 @@ $H upgrade 105 0.30.0-beta.1 </dev/null; check "upgrade" "[[ $? == 0 && \$(hs-ma
 $H upgrade-ui 105 0.8.4 </dev/null; check "Headplane upgrade" "[[ $? == 0 && \$(readlink /opt/headplane/current) == */0.8.4 ]]"
 $H upgrade 105 0.30.0-alpha.1 </dev/null; check "downgrade refused" "[[ $? != 0 && \$(hs-manage installed) == 0.30.0-beta.1 ]]"
 $H status 105
+echo "### files copied from an older server"
+mkdir -p /root/old/config /root/old/data
+systemctl stop headplane headscale
+cp /etc/headscale/{config.yaml,derp.hujson,extra-records.json} /root/old/config/
+cp /var/lib/headscale/db.sqlite* /var/lib/headscale/*.key /root/old/data/
+sed -i -e '1i disable_check_updates: false' -e 's/^    add_region_to_map:/    automatically_add_embedded_derp_region:/' \
+  -e 's/^listen_addr:.*/listen_addr: 0.0.0.0:8080/' -e 's#^  - 127.0.0.1/32#  - 172.18.0.0/16#' /root/old/config/config.yaml
+key=$(sha256sum </root/old/data/noise_private.key)
+rm -f /var/lib/headscale/db.sqlite*
+cp /root/old/config/* /etc/headscale/
+cp /root/old/data/db.sqlite* /root/old/data/*.key /var/lib/headscale/
+hs-manage apply; check "apply" "[[ $? == 0 ]]"
+check "old keys converted" '! grep -qE "disable_check_updates|automatically_add|172.18|8080" /etc/headscale/config.yaml'
+check "server key kept" '[[ $(sha256sum </var/lib/headscale/noise_private.key) == "$key" ]]'
 echo "failures: $fails"
 exit "$((fails > 0))"
