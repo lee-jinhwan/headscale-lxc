@@ -1,0 +1,2 @@
+#!/bin/bash
+if [[ $1 == available ]]; then echo "system debian-13-standard_13.1-2_amd64.tar.zst"; fi

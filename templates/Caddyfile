@@ -1,0 +1,31 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+
+# :443 also accepts DERP clients that send an IP address as Host
+@DOMAIN@, :443 {
+	tls {
+		issuer acme {
+			@EMAIL_LINE@
+			disable_http_challenge
+		}
+	}
+	# web UI: LAN and Tailscale only (checks the real peer address, not headers)
+	@admin_denied {
+		path /admin*
+		not remote_ip 127.0.0.0/8 ::1 @ADMIN_ALLOW@
+	}
+	handle @admin_denied {
+		respond 403
+	}
+	handle /admin* {
+		reverse_proxy 127.0.0.1:3000
+	}
+	handle {
+		reverse_proxy 127.0.0.1:18081 {
+			header_up -True-Client-IP
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}

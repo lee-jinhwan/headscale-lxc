@@ -1,0 +1,4 @@
+#!/bin/bash
+echo "Name Type Status"
+[[ $* == *vztmpl* ]] || echo "local-zfs zfspool active"
+echo "local dir active"

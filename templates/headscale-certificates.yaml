@@ -1,0 +1,10 @@
+  certificates:
+    enabled: true
+    zone: @CF_ZONE@
+  challenge:
+    propagation_timeout: 2m
+    resolvers:
+      - 9.9.9.9:53
+      - 149.112.112.112:53
+    provider:
+      name: cloudflare   # the token is in headscale.env
