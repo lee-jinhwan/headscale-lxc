@@ -2,7 +2,8 @@
 HS_REPO=juanfont/headscale
 HP_IMAGE=ghcr.io/tale/headplane
 HP_DEFAULT=0.8.4                # tested Headplane version
-MIN_HS=0.30.0-beta.1            # older releases use other configuration keys
+MIN_HS=0.29.0                   # oldest version offered
+HS_DEFAULT=0.30.0-beta.1        # used with YES=1 when no version is given
 
 SELF=/usr/local/sbin/hs-manage
 APP_DIR=/opt/headscale-lxc

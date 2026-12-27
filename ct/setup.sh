@@ -29,7 +29,8 @@ ct_setup() {  # settings file, deleted after reading
   install_headplane "$HP_VERSION"
   cp "$ROOT/templates/headplane.service" /etc/systemd/system/headplane.service
   load_env
-  headscale check all "$CONF" || die "configuration check failed"
+  check_conf headscale "$CONF" || die "configuration check failed"
+  fix_perms          # the check may create files as root
   start_all || die "a service did not start"
   ct_status
 }
@@ -37,13 +38,15 @@ ct_setup() {  # settings file, deleted after reading
 ct_apply() {  # after copying files by hand: convert old keys, fix owners, check, start
   systemctl stop headplane headscale
   cp -p "$CONF" "$CONF.before-apply"
-  convert_config "$CONF"
+  localize_config "$CONF"
+  if is_030 "$(installed)"; then rename_keys "$CONF"; fi
   [[ -f $ENVFILE ]] || : >"$ENVFILE"
   fix_perms
   [[ $(sqlite3 "$DB" 'pragma integrity_check') == ok ]] || die "$DB is damaged"
   chown headscale:headscale /var/lib/headscale/*
   load_env
-  headscale check all "$CONF" || die "configuration check failed; headscale is stopped"
+  check_conf headscale "$CONF" || die "configuration check failed; headscale is stopped"
+  fix_perms
   start_all || die "a service did not start"
   ct_status
 }

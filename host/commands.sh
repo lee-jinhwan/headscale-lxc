@@ -2,6 +2,8 @@
 cmd_install() {
   collect_settings
   create_ct
+  local keycmd="api keys"
+  is_030 "$HS_VERSION" || keycmd=apikeys
   local undo="Fix it, or remove the container: pct stop $CTID; pct destroy $CTID"
   wait_network "$CTID" || die "CT $CTID has no working network or DNS. $undo"
   push_tool "$CTID"
@@ -14,7 +16,7 @@ Next steps
   1. Router: forward external TCP 443 to ${IP%/*}:443
   2. Internal DNS: point $DOMAIN to ${IP%/*}
   3. Certificate:   pct exec $CTID -- systemctl restart caddy
-  4. Web UI login:  pct exec $CTID -- headscale api keys create -e 90d
+  4. Web UI login:  pct exec $CTID -- headscale $keycmd create -e 90d
                     https://$DOMAIN/admin
 EOF
 }

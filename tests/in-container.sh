@@ -4,10 +4,58 @@ set -uo pipefail
 export PATH=/stub:$PATH SYS_NET=/stub/net PVE_LXC=/stub/lxc
 fails=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
-# lets the test start from an older release
-sed -i 's/^MIN_HS=[^ ]*/MIN_HS=0.30.0-alpha.1/' /src/lib/common.sh
 H="bash /src/host/main.sh"
 TOKEN=test_token_0123456789abcdefghijklmnop
+
+derp_region() {  # the running server must know the own region, not just accept the file
+  sed -i 's/^listen_addr:/metrics_listen_addr: 127.0.0.1:19090\n&/' /etc/headscale/config.yaml
+  systemctl restart headscale; sleep 6
+  curl -fsS -H 'Accept: application/json' http://127.0.0.1:19090/debug/derp | tee /tmp/derp | grep -q 'hs.example.com'; local rc=$?
+  ((rc == 0)) || head -c 600 /tmp/derp
+  sed -i '/^metrics_listen_addr:/d' /etc/headscale/config.yaml; systemctl restart headscale; sleep 4
+  return $rc
+}
+
+if [[ ${1:-030} == 029 ]]; then
+  echo "### install 0.29"
+  YES=1 HS_VERSION=0.29.9 DOMAIN=hs.example.com CF_TOKEN=$TOKEN IP=192.168.100.21/24 $H install </dev/null >/tmp/out 2>&1
+  rc=$?; cat /tmp/out
+  check "install 0.29.9" "((rc == 0))"
+  check "0.29 key command shown" 'grep -q "headscale apikeys create" /tmp/out'
+  check "token ignored" '! grep -rqF "$TOKEN" /etc /root'
+  check "services" 'systemctl is-active -q headscale headplane caddy'
+  check "own DERP region on 0.29" derp_region
+  headscale users create alice >/dev/null 2>&1
+  users() { sqlite3 /var/lib/headscale/db.sqlite 'select id,name from users'; }
+  check "user created" '[[ $(users) == "1|alice" ]]'
+
+  echo "### 0.29 -> 0.30 with a broken package: must roll back"
+  D=headscale_0.30.0-beta.1_linux_$(dpkg --print-architecture).deb; C=/var/cache/hs-manage
+  curl -fsSL -o /tmp/good.deb "https://github.com/juanfont/headscale/releases/download/v0.30.0-beta.1/$D"
+  dpkg-deb -R /tmp/good.deb /tmp/bad; printf '#!/bin/sh\nexit 1\n' >/tmp/bad/DEBIAN/postinst; dpkg-deb -b /tmp/bad "$C/$D" >/dev/null
+  cp /etc/headscale/config.yaml /tmp/conf029
+  $H upgrade 105 0.30.0-beta.1 </dev/null; check "failure reported" "[[ $? != 0 ]]"
+  check "back on 0.29.9" '[[ $(hs-manage installed) == 0.29.9 ]] && systemctl is-active -q headscale headplane caddy'
+  check "0.29 configuration restored" 'cmp -s /tmp/conf029 /etc/headscale/config.yaml'
+  check "data after rollback" '[[ $(users) == "1|alice" ]]'
+  rm "$C/$D"
+
+  echo "### 0.29 -> 0.30"
+  $H upgrade 105 0.30.0-beta.1 </dev/null; check "upgrade" "[[ $? == 0 && \$(hs-manage installed) == 0.30.0-beta.1 ]]"
+  check "services after upgrade" 'systemctl is-active -q headscale headplane caddy'
+  check "data after upgrade" '[[ $(users) == "1|alice" ]]'
+  check "own DERP region on 0.30" derp_region
+  $H status 105
+  echo "failures: $fails"
+  exit "$((fails > 0))"
+fi
+
+echo "### versions"
+$H versions | tee /tmp/versions
+check "0.29.0 is the oldest version" '[[ $(tail -1 /tmp/versions) == 0.29.0 ]]'
+mkdir -p /tmp/noapi; printf '#!/bin/bash\n[[ $* == *api.github.com* ]] && exit 22\nexec /usr/bin/curl "$@"\n' >/tmp/noapi/curl; chmod +x /tmp/noapi/curl
+PATH=/tmp/noapi:$PATH $H versions >/tmp/versions2
+check "version list without the API" 'grep -qx 0.30.0-beta.1 /tmp/versions2 && [[ $(tail -1 /tmp/versions2) == 0.29.0 ]]'
 
 echo "### bad input is refused before anything is created"
 YES=1 DOMAIN=hs.example.com IP=1.2.3.999/24 $H install; check "bad address" "[[ $? != 0 && ! -e /stub/created ]]"
@@ -32,7 +80,7 @@ $H status 105
 echo "### files copied from an older server"
 mkdir -p /root/old/config /root/old/data
 systemctl stop headplane headscale
-cp /etc/headscale/{config.yaml,derp.hujson,extra-records.json} /root/old/config/
+cp /etc/headscale/{config.yaml,derp.yaml,extra-records.json} /root/old/config/
 cp /var/lib/headscale/db.sqlite* /var/lib/headscale/*.key /root/old/data/
 sed -i -e '1i disable_check_updates: false' -e 's/^    add_region_to_map:/    automatically_add_embedded_derp_region:/' \
   -e 's/^listen_addr:.*/listen_addr: 0.0.0.0:8080/' -e 's#^  - 127.0.0.1/32#  - 172.18.0.0/16#' /root/old/config/config.yaml

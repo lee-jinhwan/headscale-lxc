@@ -11,7 +11,7 @@ LXC 하나에 다음 세 가지를 설치합니다. Docker는 쓰지 않습니�
 | Caddy | HTTPS 접속과 인증서 자동 발급 |
 
 > [!WARNING]
-> 현재 지원하는 headscale은 `0.30.0-beta.1` 이상이며, 0.30은 아직 베타입니다. 이 스크립트는 Proxmox 명령을 모의로 바꾼 환경에서 시험했고, 실제 Proxmox에서는 아직 검증하지 않았습니다.
+> headscale `0.29.0` 이상을 설치할 수 있습니다. 0.30은 아직 베타입니다. 이 스크립트는 Proxmox 명령을 모의로 바꾼 환경에서 시험했고, 실제 Proxmox에서는 아직 검증하지 않았습니다.
 
 ## 빠른 시작
 
@@ -41,7 +41,8 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/lee-jinhwan/headscale-lx
    ```
 4. 웹 화면 로그인용 API 키를 만들고 `https://<도메인>/admin`에 접속합니다.
    ```bash
-   pct exec <CTID> -- headscale api keys create -e 90d
+   pct exec <CTID> -- headscale api keys create -e 90d   # 0.30
+   pct exec <CTID> -- headscale apikeys create -e 90d    # 0.29
    ```
 5. 기기를 연결합니다.
    ```bash
@@ -83,10 +84,10 @@ LXC 안에서는 `hs-manage`를 씁니다. `pct enter <CTID>`로 들어갑니다
 
 | 항목 | 변수 | 기본값 |
 |---|---|---|
-| headscale 버전 | `HS_VERSION` | 목록에서 선택 |
+| headscale 버전 | `HS_VERSION` | 목록에서 선택 (`0.29.0` 이상) |
 | 공개 도메인 | `DOMAIN` | 없음 (필수) |
 | MagicDNS 도메인 | `BASE_DOMAIN` | `ts.<상위 도메인>` |
-| Cloudflare 사용 | `USE_CF` | `no` |
+| Cloudflare 사용 (0.30부터) | `USE_CF` | `no` |
 | Cloudflare 존, 토큰 | `CF_ZONE` `CF_TOKEN` | 사용할 때만 입력 |
 | 컨테이너 번호 | `CTID` | 다음 빈 번호 |
 | 스토리지 | `STORAGE` | 목록에서 선택 |
@@ -124,7 +125,7 @@ YES=1 DOMAIN=hs.example.com IP=192.168.1.21/24 \
 
 ### Cloudflare 토큰
 
-`<기기>.<MagicDNS 도메인>` 주소의 HTTPS 인증서를 발급할 때만 필요합니다. `tailscale cert`나 `tailscale serve`를 쓰는 경우입니다. VPN 연결과 공개 도메인의 인증서에는 필요 없습니다.
+`<기기>.<MagicDNS 도메인>` 주소의 HTTPS 인증서를 발급할 때만 필요합니다. `tailscale cert`나 `tailscale serve`를 쓰는 경우입니다. VPN 연결과 공개 도메인의 인증서에는 필요 없습니다. headscale 0.30부터 지원하므로 0.29를 고르면 묻지 않습니다.
 
 - **사용하는 곳:** headscale이 도메인 확인용 DNS 레코드를 등록할 때 직접 씁니다.
 - **필요한 권한:** 해당 존의 `DNS:Edit`. `Zone:Read`도 있으면 설치 중에 토큰을 확인할 수 있습니다.
@@ -138,6 +139,8 @@ headscale은 다음 순서로 올립니다.
 2. 새 버전으로 설정을 검사하고, DB 사본으로 시험 실행합니다.
 3. 서비스를 멈추고 백업한 뒤 새 버전을 설치합니다.
 4. 실패하면 이전 버전과 DB로 자동으로 되돌립니다.
+
+0.29에서 0.30으로 올릴 때는 이름이 바뀐 설정도 자동으로 고칩니다. 0.30으로 올린 뒤에는 0.29로 내려갈 수 없고, 0.30은 Tailscale 클라이언트 `1.86.0` 이상이 필요합니다. 기기 인증서(Cloudflare)는 자동으로 켜지지 않습니다.
 
 하위 버전으로 내리거나 마이너 버전을 건너뛸 수는 없습니다. 올리기 전에 [headscale 변경 내역](https://github.com/juanfont/headscale/releases)을 확인하세요.
 
@@ -156,7 +159,7 @@ Caddy와 Debian은 LXC 안에서 `apt update && apt upgrade`로 업데이트합�
 
 SQLite를 쓰는 headscale 0.29 최신 버전 또는 0.30 개발 버전에서 옮기는 방법입니다. 서버 키와 DB를 함께 옮기고 도메인을 그대로 쓰면 기기를 다시 등록하지 않아도 됩니다.
 
-1. 이 스크립트로 새 LXC를 설치합니다. 도메인, MagicDNS 도메인, Cloudflare 설정은 **기존 서버와 똑같이** 입력합니다.
+1. 이 스크립트로 새 LXC를 설치합니다. 도메인, MagicDNS 도메인, Cloudflare 설정은 **기존 서버와 똑같이** 입력합니다. headscale은 기존과 같거나 더 높은 버전을 고릅니다. 0.30 개발 버전의 DB는 0.29에서 쓸 수 없습니다.
 2. **기존 headscale을 멈춥니다.** 두 서버를 동시에 켜 두면 안 됩니다.
 3. 기존 설정과 데이터 폴더를 LXC의 `/root/old/config`, `/root/old/data`로 복사합니다.
 4. LXC 안에서 실행합니다.
@@ -170,7 +173,7 @@ SQLite를 쓰는 headscale 0.29 최신 버전 또는 0.30 개발 버전에서 �
 5. 표시된 기기 수가 맞는지 확인하고, 공유기 포워딩과 내부 DNS를 새 LXC로 바꿉니다.
 6. 정상 동작을 확인한 뒤 `/root/old`를 지웁니다.
 
-`db.sqlite-wal`에 최근 변경 내용이 남아 있을 수 있으니 `db.sqlite*`를 모두 복사해야 합니다. `apply`는 0.30에서 이름이 바뀐 설정을 고치고, 권한 정리와 검사를 거쳐 서비스를 시작합니다. 기존 설정 파일의 경로가 `/etc/headscale`, `/var/lib/headscale`과 다르면 먼저 고쳐야 합니다.
+`db.sqlite-wal`에 최근 변경 내용이 남아 있을 수 있으니 `db.sqlite*`를 모두 복사해야 합니다. `apply`는 0.30을 설치했다면 이름이 바뀐 설정을 고치고, 권한 정리와 검사를 거쳐 서비스를 시작합니다. 기존 설정 파일의 경로가 `/etc/headscale`, `/var/lib/headscale`과 다르면 먼저 고쳐야 합니다.
 
 문제가 있으면 새 LXC를 끄고 포워딩과 DNS를 되돌린 뒤 기존 서버를 다시 켭니다.
 
@@ -206,7 +209,7 @@ journalctl -u caddy -n 50 --no-pager
 | 인증서 오류 | 도메인의 공인 IP와 외부 TCP 443 포워딩, 이후 `systemctl restart caddy` |
 | `missing api_token` | `/etc/headscale/headscale.env`의 `HEADSCALE_DNS_CHALLENGE_PROVIDER_API_TOKEN` |
 | `/admin`이 403 | 접속한 기기의 IP가 허용 대역인지 |
-| 기기가 연결되지 않음 | Tailscale 클라이언트가 `1.86.0` 이상인지 |
+| 기기가 연결되지 않음 | Tailscale 클라이언트 버전 (0.29는 `1.80.0`, 0.30은 `1.86.0` 이상) |
 
 설치에 실패한 LXC는 원인을 볼 수 있도록 지우지 않고 남겨 둡니다. 아래 명령은 **LXC와 안의 데이터를 모두 삭제**하므로 번호를 꼭 확인하세요.
 
@@ -228,7 +231,7 @@ tests/         문법 검사와 통합 테스트
 
 | 바꿀 내용 | 파일 |
 |---|---|
-| Headplane 기본 버전, headscale 최소 버전 | `lib/common.sh` |
+| Headplane 기본 버전, headscale 최소 버전과 기본 버전 | `lib/common.sh` |
 | 설치 화면의 항목과 기본값 | `host/settings.sh` |
 | 새로 설치할 때의 설정 | `templates/` |
 | 옛 설정 변환 규칙 | `ct/config.sh` |

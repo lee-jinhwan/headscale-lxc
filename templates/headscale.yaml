@@ -20,7 +20,7 @@ derp:
     verify_clients: true
     stun_listen_addr: "0.0.0.0:3478"
     private_key_path: /var/lib/headscale/derp_server_private.key
-    add_region_to_map: false   # region 999 is described in derp.hujson
+    @ADD_REGION_KEY@: false   # region 999 is described in derp.yaml
   urls: @DERP_URLS@
   paths: @DERP_PATHS@
 database:

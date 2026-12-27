@@ -54,6 +54,11 @@ Use it anyway?" 13 72
 
 ask_cloudflare() {
   local def=no
+  if ! is_030 "$HS_VERSION"; then
+    [[ -z $CF_TOKEN ]] || warn "device certificates need headscale 0.30, the Cloudflare token is ignored"
+    USE_CF=no CF_TOKEN='' CF_ZONE=''
+    return 0
+  fi
   [[ -n $CF_TOKEN ]] && def=yes
   tui_yesno USE_CF "Issue HTTPS certificates for devices (tailscale cert / serve)?
 
@@ -69,7 +74,7 @@ VPN connections and https://$DOMAIN work without it." "$def"
 }
 
 ask_version() {
-  if [[ ${YES:-0} == 1 ]]; then HS_VERSION=${HS_VERSION:-$MIN_HS}
+  if [[ ${YES:-0} == 1 ]]; then HS_VERSION=${HS_VERSION:-$HS_DEFAULT}
   else HS_VERSION=$(pick_version "" "${HS_VERSION#v}") || die "cancelled"; fi
   HS_VERSION=${HS_VERSION#v}; check_version "$HS_VERSION"
 }

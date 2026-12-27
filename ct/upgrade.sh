@@ -25,17 +25,18 @@ rollback() {  # internal: undo a failed upgrade
   say "Restored $f (headscale $v)"
 }
 
-trial() {  # start the new version on a copy of the database
-  local deb=$1 t pid ok=0 before
+trial() {  # package version; checks and starts the new version on copies only
+  local deb=$1 new=$2 t pid ok=0 before
   t=$(mktemp -d); mkdir "$t/data"
   dpkg-deb -x "$deb" "$t/pkg"
   load_env
-  if ! "$t/pkg/usr/bin/headscale" check all "$CONF"; then rm -rf "$t"; die "the new version rejects $CONF. Nothing was changed"; fi
   sqlite3 "$DB" ".backup '$t/data/db.sqlite'"
   cp /var/lib/headscale/*.key "$t/data/"
   sed -E -e "s#/var/lib/headscale#$t/data#g" -e 's#^listen_addr:.*#listen_addr: 127.0.0.1:28081#' \
     -e "s#^unix_socket:.*#unix_socket: $t/hs.sock#" -e 's#^(    stun_listen_addr:).*#\1 "127.0.0.1:23478"#' "$CONF" >"$t/config.yaml"
+  if is_030 "$new"; then rename_keys "$t/config.yaml"; fi
   before=$(nodes "$DB")
+  if ! check_conf "$t/pkg/usr/bin/headscale" "$t/config.yaml"; then rm -rf "$t"; die "the new version rejects the configuration. Nothing was changed"; fi
   "$t/pkg/usr/bin/headscale" serve -c "$t/config.yaml" >"$t/log" 2>&1 &
   pid=$!
   if wait_url http://127.0.0.1:28081/health 40 && [[ $(nodes "$t/data/db.sqlite") == "$before" ]]; then ok=1; fi
@@ -57,9 +58,10 @@ ct_upgrade() {
   fi
   say "headscale $cur -> $new"
   deb=$(fetch_hs "$new"); fetch_hs "$cur" >/dev/null   # keep the old package for rollback
-  trial "$deb"
+  trial "$deb" "$new"
   before=$(nodes "$DB")
   ct_backup keep-stopped
+  if is_030 "$new"; then rename_keys "$CONF"; fi   # the backup keeps the old file
   if install_deb "$deb" && fix_perms && start_all && [[ $(nodes "$DB") == "$before" ]]; then
     say "Upgraded to $new"
   else

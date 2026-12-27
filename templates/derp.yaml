@@ -1,0 +1,11 @@
+# Own relay plus public STUN servers. A STUN server behind the same router as the
+# devices reports the LAN gateway instead of the public address.
+regions:
+  999:
+    regionid: 999
+    regioncode: home
+    regionname: Home
+    nodes:
+      - {name: 999a, regionid: 999, hostname: "@DOMAIN@", derpport: 443, stunport: -1}
+      - {name: 999s1, regionid: 999, hostname: stun.cloudflare.com, stunonly: true, stunport: 3478, ipv6: none}
+      - {name: 999s2, regionid: 999, hostname: stun.l.google.com, stunonly: true, stunport: 19302, ipv6: none}

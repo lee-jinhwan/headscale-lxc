@@ -3,6 +3,11 @@ installed() { dpkg-query -W -f='${Version}' headscale 2>/dev/null | sed 's/~/-/'
 load_env()  { if [[ -f $ENVFILE ]]; then set -a; . "$ENVFILE"; set +a; fi; }
 nodes()     { sqlite3 "$1" 'select id,ipv4 from nodes where deleted_at is null order by id'; }
 
+check_conf() {  # binary config; before 0.30 this opens the database, so never use it on a live one with a new binary
+  if is_030 "$("$1" version | sed -nE '1s/^(headscale version )?v//p')"; then "$1" check all "$2"
+  else "$1" configtest -c "$2"; fi
+}
+
 wait_url() {  # url seconds
   local i
   for ((i = 0; i < $2; i++)); do curl -fsS -o /dev/null -m 3 "$1" 2>/dev/null && return 0; sleep 1; done

@@ -2,7 +2,7 @@
 render() {  # template destination
   local s v
   s=$(<"$ROOT/templates/$1")
-  for v in DOMAIN BASE_DOMAIN CF_ZONE ADMIN_ALLOW DERP_ENABLED DERP_URLS DERP_PATHS EMAIL_LINE; do
+  for v in DOMAIN BASE_DOMAIN CF_ZONE ADMIN_ALLOW DERP_ENABLED DERP_URLS DERP_PATHS EMAIL_LINE ADD_REGION_KEY; do
     s=${s//"@$v@"/"${!v}"}
   done
   printf '%s\n' "$s" >"$2"
@@ -10,9 +10,11 @@ render() {  # template destination
 
 write_config() {
   local DERP_ENABLED=false DERP_PATHS='[]' DERP_URLS='[]' EMAIL_LINE="${ACME_EMAIL:+email $ACME_EMAIL}"
+  local ADD_REGION_KEY=add_region_to_map
+  is_030 "$HS_VERSION" || ADD_REGION_KEY=automatically_add_embedded_derp_region
   if [[ $DERP == yes ]]; then
-    DERP_ENABLED=true DERP_PATHS='[/etc/headscale/derp.hujson]'
-    render derp.hujson /etc/headscale/derp.hujson
+    DERP_ENABLED=true DERP_PATHS='[/etc/headscale/derp.yaml]'
+    render derp.yaml /etc/headscale/derp.yaml
   fi
   if [[ $PUBLIC_DERP == yes ]]; then DERP_URLS='[https://controlplane.tailscale.com/derpmap/default]'; fi
 
@@ -30,7 +32,7 @@ write_config() {
   render Caddyfile /etc/caddy/Caddyfile
 }
 
-convert_config() {  # pre-0.30 keys -> 0.30 keys, and paths for this CT
+rename_keys() {  # 0.29 keys -> 0.30 keys
   local f=$1
   sed -i -E \
     -e 's/^disable_check_updates: *false/check_updates: true/; s/^disable_check_updates: *true/check_updates: false/' \
@@ -40,8 +42,12 @@ convert_config() {  # pre-0.30 keys -> 0.30 keys, and paths for this CT
     -e 's/^  allowed_users:/  allowed_emails:/' \
     -e 's/^  email_verified_required:/  require_verified_email:/' \
     -e 's/^  only_start_if_oidc_is_available:/  require_provider_at_startup:/' \
-    -e '/^    http_listen:/d' \
-    -e 's|^listen_addr:.*|listen_addr: 127.0.0.1:18081|' "$f"
+    -e '/^    http_listen:/d' "$f"
+}
+
+localize_config() {  # addresses for this container
+  local f=$1
+  sed -i -E 's|^listen_addr:.*|listen_addr: 127.0.0.1:18081|' "$f"
   # Caddy runs on localhost now, so replace the old Docker subnet
   awk '/^trusted_proxies:/{print "trusted_proxies:\n  - 127.0.0.1/32\n  - ::1/128"; skip=1; next}
        skip && /^([[:space:]]|#|-|$)/{next} {skip=0; print}' "$f" >"$f.new"
