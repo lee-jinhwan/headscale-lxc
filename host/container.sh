@@ -1,13 +1,14 @@
 # Creates the container and copies this tool into it.
 create_ct() {
-  local tmpl
+  local tmpl arch
+  arch=$(dpkg --print-architecture)
   if pct status "$CTID" &>/dev/null || qm status "$CTID" &>/dev/null; then die "ID $CTID is in use"; fi
   if ping -c1 -W1 "${IP%/*}" &>/dev/null; then die "${IP%/*} already answers ping"; fi
 
   say "Debian 13 template"
   pveam update >/dev/null
-  tmpl=$(pveam available --section system | awk '$2 ~ /^debian-13-standard/{print $2}' | sort -V | tail -1)
-  [[ -n $tmpl ]] || die "no Debian 13 template available"
+  tmpl=$(pveam available --section system | awk -v a="_$arch.tar" '$2 ~ /^debian-13-standard/ && index($2, a){print $2}' | sort -V | tail -1)
+  [[ -n $tmpl ]] || die "no Debian 13 template for $arch available"
   pveam list "$TEMPLATE_STORAGE" | grep -qF "$tmpl" || pveam download "$TEMPLATE_STORAGE" "$tmpl"
 
   say "Creating CT $CTID"
@@ -15,7 +16,7 @@ create_ct() {
     --unprivileged 1 --features nesting=1 --cores "$CORES" --memory "$MEMORY" --swap 512 --rootfs "$STORAGE:$DISK" \
     --net0 "name=eth0,bridge=$BRIDGE,ip=$IP,gw=$GW${VLAN:+,tag=$VLAN}" --nameserver "$DNS" \
     --timezone host --tags headscale --onboot 1
-  pct start "$CTID"
+  pct start "$CTID" || die "CT $CTID does not start. Details: pct start $CTID --debug. Remove it: pct destroy $CTID"
 }
 
 wait_network() {

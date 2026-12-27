@@ -66,6 +66,7 @@ YES=1 HS_VERSION=0.30.0-alpha.1 HP_VERSION=0.8.3 DOMAIN=hs.example.com CF_TOKEN=
   ACME_EMAIL=me@example.com IP=192.168.100.21/24 $H install </dev/null >/tmp/out 2>&1
 rc=$?; cat /tmp/out
 check "install" "((rc == 0))"
+check "template matches the CPU" 'grep -q "^pct create .*_$(dpkg --print-architecture).tar.zst" /stub/calls'
 check "services" 'systemctl is-active -q headscale headplane caddy'
 check "token only in headscale.env" '[[ $(grep -rlF "$TOKEN" /etc /root /opt/headscale-lxc /stub /tmp 2>/dev/null) == /etc/headscale/headscale.env ]]'
 check "headscale.env mode" '[[ $(stat -c %a%U /etc/headscale/headscale.env) == 600root ]]'

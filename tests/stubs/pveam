@@ -1,2 +1,6 @@
 #!/bin/bash
-if [[ $1 == available ]]; then echo "system debian-13-standard_13.1-2_amd64.tar.zst"; fi
+# Lists both architectures, as Proxmox does
+if [[ $1 == available ]]; then
+  echo "system debian-13-standard_13.6-1_amd64.tar.zst"
+  echo "system debian-13-standard_13.6-1_arm64.tar.zst"
+fi
