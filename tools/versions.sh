@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Default versions in this repository. Used by .github/workflows/update.yml.
-#   tools/versions.sh check                        prints hs=, hp= and changed= (needs gh)
-#   tools/versions.sh apply <headscale> <headplane>  writes the versions into the files
+# Default versions in this repository. Used by .github/workflows/update-one.yml.
+#   tools/versions.sh check headscale|Headplane            prints version= and changed= (needs gh)
+#   tools/versions.sh apply headscale|Headplane <version>  writes the version into the files
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 . lib/common.sh
@@ -18,32 +18,42 @@ newest() {  # current version, candidates on stdin; never goes backwards
 }
 
 check() {
-  local hs hp series changed=false
-  series="$(major "$HS_DEFAULT").$(minor "$HS_DEFAULT")"
-  # stable releases, and pre-releases only within the series that is already the default
-  hs=$(tags "$HS_REPO" | awk -v s="$series." '!/-/ || index($0, s) == 1' | newest "$HS_DEFAULT")
-  hp=$(tags "$HP_REPO" | awk '!/-/' | newest "$HP_DEFAULT")
-  [[ $hs == "$HS_DEFAULT" && $hp == "$HP_DEFAULT" ]] || changed=true
-  printf 'hs=%s\nhp=%s\nchanged=%s\n' "$hs" "$hp" "$changed"
+  local cur new series changed=false
+  if [[ $1 == headscale ]]; then
+    cur=$HS_DEFAULT series="$(major "$HS_DEFAULT").$(minor "$HS_DEFAULT")"
+    # stable releases, and pre-releases only within the series that is already the default
+    new=$(tags "$HS_REPO" | awk -v s="$series." '!/-/ || index($0, s) == 1' | newest "$cur")
+  else
+    cur=$HP_DEFAULT
+    new=$(tags "$HP_REPO" | awk '!/-/' | newest "$cur")
+  fi
+  [[ $new == "$cur" ]] || changed=true
+  printf 'version=%s\nchanged=%s\n' "$new" "$changed"
+}
+
+set_default() {  # variable version; keeps the comments aligned, fails when the line is missing
+  sed -i -E "s/^$1=[^ ]+ +/$(printf '%-31s ' "$1=$2")/" lib/common.sh
+  grep -q "^$1=$2 " lib/common.sh
 }
 
 apply() {
-  local hs=$1 hp=$2
-  check_version "$hs"
-  [[ $hp =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "invalid Headplane version: $hp"
-  local kv
-  for kv in "HS_DEFAULT=$hs" "HP_DEFAULT=$hp"; do   # keep the comments aligned
-    sed -i -E "s/^${kv%%=*}=[^ ]+ +/$(printf '%-31s ' "$kv")/" lib/common.sh
-  done
-  sed -i -E "s/^(\| Headplane 버전 \| \`HP_VERSION\` \| \`)[^\`]+/\1$hp/; s/(headscale 기본 버전은 \`)[^\`]+/\1$hs/" README.md
-  [[ $hs == *-* ]] || sed -i 's/ 0\.30은 아직 베타입니다\.//' README.md
-  # fail when a pattern no longer matches
-  grep -q "^HS_DEFAULT=$hs " lib/common.sh && grep -q "^HP_DEFAULT=$hp " lib/common.sh
-  grep -qF "headscale 기본 버전은 \`$hs\`" README.md && grep -qF "| \`HP_VERSION\` | \`$hp\` |" README.md
+  local v=$2
+  if [[ $1 == headscale ]]; then
+    check_version "$v"
+    set_default HS_DEFAULT "$v"
+    sed -i -E "s/(headscale 기본 버전은 \`)[^\`]+/\1$v/" README.md
+    [[ $v == *-* ]] || sed -i 's/ 0\.30은 아직 베타입니다\.//' README.md
+    grep -qF "headscale 기본 버전은 \`$v\`" README.md
+  else
+    [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "invalid Headplane version: $v"
+    set_default HP_DEFAULT "$v"
+    sed -i -E "s/^(\| Headplane 버전 \| \`HP_VERSION\` \| \`)[^\`]+/\1$v/" README.md
+    grep -qF "| \`HP_VERSION\` | \`$v\` |" README.md
+  fi
 }
 
-case ${1:-} in
-  check) check ;;
-  apply) apply "${2:?headscale version}" "${3:?Headplane version}" ;;
+case "${1:-} ${2:-}" in
+  "check headscale" | "check Headplane") check "$2" ;;
+  "apply headscale" | "apply Headplane") apply "$2" "${3:?version}" ;;
   *) sed -n '2,4p' "$0"; exit 2 ;;
 esac

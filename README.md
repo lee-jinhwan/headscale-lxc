@@ -253,10 +253,10 @@ HSLXC_REF=dev bash -c "$(curl -fsSL https://raw.githubusercontent.com/lee-jinhwa
 
 ### 기본 버전 자동 업데이트
 
-GitHub Actions(`.github/workflows/update.yml`)가 매일 오전 6시 17분(한국 시간)에 새 headscale과 Headplane을 확인합니다. 새 버전이 있으면 통합 테스트를 실행하고, 통과하면 기본 버전을 바꿔 `main`에 커밋합니다. 실패하면 커밋하지 않고 이슈를 엽니다.
+GitHub Actions(`.github/workflows/update.yml`)가 매일 오전 6시 17분(한국 시간)에 새 headscale과 Headplane을 확인합니다. 새 버전이 있으면 통합 테스트를 실행하고, 통과하면 기본 버전을 바꿔 `main`에 커밋합니다. 실패하면 커밋하지 않고 이슈를 엽니다. 두 프로그램은 headscale, Headplane 순서로 따로 처리하므로 하나가 실패해도 다른 하나는 업데이트됩니다.
 
 - headscale은 정식 버전을 따라갑니다. 베타 등은 지금 기본 버전과 같은 마이너 버전일 때만 따라갑니다.
 - Headplane은 정식 버전만 따라갑니다.
 - 이미 설치한 서버는 바뀌지 않습니다. `upgrade`와 `upgrade-ui`로 직접 올립니다.
 
-바로 확인하려면 `gh workflow run update.yml`을 실행합니다.
+바로 확인하려면 `gh workflow run update.yml`을 실행합니다. 버전을 바꾸지 않고 통합 테스트만 돌리려면 `gh workflow run integration.yml --ref <브랜치>`를 실행합니다.
