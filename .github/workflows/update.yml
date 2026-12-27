@@ -1,0 +1,91 @@
+name: update
+on:
+  schedule:
+    - cron: "17 21 * * *"   # 06:17 in Korea
+  workflow_dispatch:
+permissions: {}
+concurrency: update
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      hs: ${{ steps.v.outputs.hs }}
+      hp: ${{ steps.v.outputs.hp }}
+      changed: ${{ steps.v.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      # GitHub disables schedules after 60 days without repository activity
+      - run: gh api -X PUT "repos/$GH_REPO/actions/workflows/update.yml/enable" || true
+      - id: v
+        run: |
+          out=$(bash tools/versions.sh check)
+          tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" <<<"$out"
+
+  # Runs downloaded software, so it gets no write access
+  test:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ""
+      HS: ${{ needs.check.outputs.hs }}
+      HP: ${{ needs.check.outputs.hp }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash tools/versions.sh apply "$HS" "$HP"
+      - run: bash tests/lint.sh
+      - run: bash tests/bridges.sh
+      - run: bash tests/integration.sh
+
+  commit:
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      HS: ${{ needs.check.outputs.hs }}
+      HP: ${{ needs.check.outputs.hp }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          bash tools/versions.sh apply "$HS" "$HP"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update defaults to headscale $HS and Headplane $HP"
+          git push origin "HEAD:$GITHUB_REF_NAME"   # refused if the branch moved; the next run tries again
+
+  report:
+    needs: [check, test, commit]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      FAILED: ${{ contains(needs.*.result, 'failure') }}
+      CANCELLED: ${{ contains(needs.*.result, 'cancelled') }}
+      HS: ${{ needs.check.outputs.hs }}
+      HP: ${{ needs.check.outputs.hp }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: 기본 버전 자동 업데이트 실패
+    steps:
+      - run: |
+          n=$(gh issue list --state open --author "github-actions[bot]" --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -n 1)
+          if [[ $FAILED == true ]]; then
+            body="headscale \`${HS:-?}\`, Headplane \`${HP:-?}\` 업데이트에 실패해 기본 버전을 바꾸지 않았습니다. 매일 다시 시도하고, 해결되면 이 이슈는 자동으로 닫힙니다.
+
+          실행 기록: $RUN"
+            if [[ -n $n ]]; then gh issue edit "$n" --body "$body"; else gh issue create --title "$TITLE" --body "$body"; fi
+          elif [[ $CANCELLED == false && -n $n ]]; then
+            gh issue close "$n" --comment "해결됐습니다: $RUN"
+          fi

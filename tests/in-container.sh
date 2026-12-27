@@ -6,6 +6,8 @@ fails=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 H="bash /src/host/main.sh"
 TOKEN=test_token_0123456789abcdefghijklmnop
+HS_NEW=$(. /src/lib/common.sh; echo "$HS_DEFAULT")
+HP_NEW=$(. /src/lib/common.sh; echo "$HP_DEFAULT")
 
 derp_region() {  # the running server must know the own region, not just accept the file
   sed -i 's/^listen_addr:/metrics_listen_addr: 127.0.0.1:19090\n&/' /etc/headscale/config.yaml
@@ -17,6 +19,7 @@ derp_region() {  # the running server must know the own region, not just accept 
 }
 
 if [[ ${1:-030} == 029 ]]; then
+  V030=$($H versions | grep -m1 "^0\.30\.")   # 0.29 can only go to 0.30
   echo "### install 0.29"
   YES=1 HS_VERSION=0.29.9 DOMAIN=hs.example.com CF_TOKEN=$TOKEN IP=192.168.100.21/24 $H install </dev/null >/tmp/out 2>&1
   rc=$?; cat /tmp/out
@@ -30,18 +33,18 @@ if [[ ${1:-030} == 029 ]]; then
   check "user created" '[[ $(users) == "1|alice" ]]'
 
   echo "### 0.29 -> 0.30 with a broken package: must roll back"
-  D=headscale_0.30.0-beta.1_linux_$(dpkg --print-architecture).deb; C=/var/cache/hs-manage
-  curl -fsSL -o /tmp/good.deb "https://github.com/juanfont/headscale/releases/download/v0.30.0-beta.1/$D"
+  D=headscale_${V030}_linux_$(dpkg --print-architecture).deb; C=/var/cache/hs-manage
+  curl -fsSL -o /tmp/good.deb "https://github.com/juanfont/headscale/releases/download/v$V030/$D"
   dpkg-deb -R /tmp/good.deb /tmp/bad; printf '#!/bin/sh\nexit 1\n' >/tmp/bad/DEBIAN/postinst; dpkg-deb -b /tmp/bad "$C/$D" >/dev/null
   cp /etc/headscale/config.yaml /tmp/conf029
-  $H upgrade 105 0.30.0-beta.1 </dev/null; check "failure reported" "[[ $? != 0 ]]"
+  $H upgrade 105 $V030 </dev/null; check "failure reported" "[[ $? != 0 ]]"
   check "back on 0.29.9" '[[ $(hs-manage installed) == 0.29.9 ]] && systemctl is-active -q headscale headplane caddy'
   check "0.29 configuration restored" 'cmp -s /tmp/conf029 /etc/headscale/config.yaml'
   check "data after rollback" '[[ $(users) == "1|alice" ]]'
   rm "$C/$D"
 
   echo "### 0.29 -> 0.30"
-  $H upgrade 105 0.30.0-beta.1 </dev/null; check "upgrade" "[[ $? == 0 && \$(hs-manage installed) == 0.30.0-beta.1 ]]"
+  $H upgrade 105 $V030 </dev/null; check "upgrade" "[[ $? == 0 && \$(hs-manage installed) == $V030 ]]"
   check "services after upgrade" 'systemctl is-active -q headscale headplane caddy'
   check "data after upgrade" '[[ $(users) == "1|alice" ]]'
   check "own DERP region on 0.30" derp_region
@@ -52,17 +55,18 @@ fi
 
 echo "### versions"
 $H versions | tee /tmp/versions
+HS_OLD=$(grep -xF -A1 "$HS_NEW" /tmp/versions | tail -n 1)   # the release before the default
 check "0.29.0 is the oldest version" '[[ $(tail -1 /tmp/versions) == 0.29.0 ]]'
 mkdir -p /tmp/noapi; printf '#!/bin/bash\n[[ $* == *api.github.com* ]] && exit 22\nexec /usr/bin/curl "$@"\n' >/tmp/noapi/curl; chmod +x /tmp/noapi/curl
 PATH=/tmp/noapi:$PATH $H versions >/tmp/versions2
-check "version list without the API" 'grep -qx 0.30.0-beta.1 /tmp/versions2 && [[ $(tail -1 /tmp/versions2) == 0.29.0 ]]'
+check "version list without the API" 'grep -qxF "$HS_NEW" /tmp/versions2 && [[ $(tail -1 /tmp/versions2) == 0.29.0 ]]'
 
 echo "### bad input is refused before anything is created"
 YES=1 DOMAIN=hs.example.com IP=1.2.3.999/24 $H install; check "bad address" "[[ $? != 0 && ! -e /stub/created ]]"
 YES=1 DOMAIN=ts.example.com BASE_DOMAIN=example.com IP=192.168.100.21/24 $H install; check "overlapping domains" "[[ $? != 0 && ! -e /stub/created ]]"
 
 echo "### install"
-YES=1 HS_VERSION=0.30.0-alpha.1 HP_VERSION=0.8.3 DOMAIN=hs.example.com CF_TOKEN=$TOKEN USE_CF=yes \
+YES=1 HS_VERSION=$HS_OLD HP_VERSION=0.8.3 DOMAIN=hs.example.com CF_TOKEN=$TOKEN USE_CF=yes \
   ACME_EMAIL=me@example.com IP=192.168.100.21/24 $H install </dev/null >/tmp/out 2>&1
 rc=$?; cat /tmp/out
 check "install" "((rc == 0))"
@@ -74,9 +78,9 @@ check "certificates configured" 'grep -q "zone: example.com" /etc/headscale/conf
 check "e-mail" 'grep -q "email me@example.com" /etc/caddy/Caddyfile'
 
 echo "### upgrade"
-$H upgrade 105 0.30.0-beta.1 </dev/null; check "upgrade" "[[ $? == 0 && \$(hs-manage installed) == 0.30.0-beta.1 ]]"
-$H upgrade-ui 105 0.8.4 </dev/null; check "Headplane upgrade" "[[ $? == 0 && \$(readlink /opt/headplane/current) == */0.8.4 ]]"
-$H upgrade 105 0.30.0-alpha.1 </dev/null; check "downgrade refused" "[[ $? != 0 && \$(hs-manage installed) == 0.30.0-beta.1 ]]"
+$H upgrade 105 $HS_NEW </dev/null; check "upgrade" "[[ $? == 0 && \$(hs-manage installed) == $HS_NEW ]]"
+$H upgrade-ui 105 $HP_NEW </dev/null; check "Headplane upgrade" "[[ $? == 0 && \$(readlink /opt/headplane/current) == */$HP_NEW ]]"
+$H upgrade 105 $HS_OLD </dev/null; check "downgrade refused" "[[ $? != 0 && \$(hs-manage installed) == $HS_NEW ]]"
 $H status 105
 echo "### files copied from an older server"
 mkdir -p /root/old/config /root/old/data

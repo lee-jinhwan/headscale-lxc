@@ -114,7 +114,7 @@ LXC 안에서는 `hs-manage`를 씁니다. `pct enter <CTID>`로 들어갑니다
 
 ### 묻지 않고 설치하기
 
-`YES=1`과 필요한 변수를 함께 줍니다. 나머지는 기본값을 쓰며, headscale은 `0.30.0-beta.1`이 설치됩니다.
+`YES=1`과 필요한 변수를 함께 줍니다. 나머지는 기본값을 쓰며, headscale 기본 버전은 `0.30.0-beta.1`입니다.
 
 ```bash
 YES=1 DOMAIN=hs.example.com IP=192.168.1.21/24 \
@@ -227,6 +227,7 @@ host/          Proxmox 호스트: 설치 화면, 입력 검사, LXC 생성
 ct/            LXC 내부: 설치, 설정, 업그레이드 (hs-manage)
 templates/     headscale, Headplane, Caddy 설정 원본
 tests/         문법 검사와 통합 테스트
+tools/         기본 버전 확인과 변경
 ```
 
 | 바꿀 내용 | 파일 |
@@ -249,3 +250,13 @@ DOCKER_CONTEXT=<컨텍스트> bash tests/integration.sh      # Docker 필요
 ```bash
 HSLXC_REF=dev bash -c "$(curl -fsSL https://raw.githubusercontent.com/lee-jinhwan/headscale-lxc/dev/install.sh)"
 ```
+
+### 기본 버전 자동 업데이트
+
+GitHub Actions(`.github/workflows/update.yml`)가 매일 오전 6시 17분(한국 시간)에 새 headscale과 Headplane을 확인합니다. 새 버전이 있으면 통합 테스트를 실행하고, 통과하면 기본 버전을 바꿔 `main`에 커밋합니다. 실패하면 커밋하지 않고 이슈를 엽니다.
+
+- headscale은 정식 버전을 따라갑니다. 베타 등은 지금 기본 버전과 같은 마이너 버전일 때만 따라갑니다.
+- Headplane은 정식 버전만 따라갑니다.
+- 이미 설치한 서버는 바뀌지 않습니다. `upgrade`와 `upgrade-ui`로 직접 올립니다.
+
+바로 확인하려면 `gh workflow run update.yml`을 실행합니다.
