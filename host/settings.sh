@@ -3,28 +3,9 @@ ADMIN_DEFAULT="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fd7a:115c:a
 
 init_settings() {
   local v
-  for v in "${SETTINGS[@]}" MODE CTID CT_HOSTNAME STORAGE TEMPLATE_STORAGE BRIDGE VLAN IP GW DNS CORES MEMORY DISK USE_CF; do
+  for v in "${SETTINGS[@]}" MODE CTID CT_HOSTNAME STORAGE TEMPLATE_STORAGE BRIDGE VLAN IP GW DNS CORES MEMORY DISK USE_CF AUTO_VLAN; do
     [[ -n ${!v:-} ]] || printf -v "$v" '%s' ''
   done
-}
-
-bridges() {  # "name address" for each bridge
-  local p b
-  for p in "${SYS_NET:-/sys/class/net}"/*/bridge; do
-    [[ -e $p ]] || continue
-    b=$(basename "$(dirname "$p")")
-    case $b in fwbr* | docker* | br-*) continue ;; esac
-    printf '%s %s\n' "$b" "$(ip -br -4 addr show dev "$b" 2>/dev/null | awk '{print $3}')"
-  done
-}
-
-ask_bridge() {
-  local b addr def items=()
-  def=$(ip route show default 2>/dev/null | awk '{for (i=1; i<NF; i++) if ($i=="dev") {print $(i+1); exit}}')
-  while read -r b addr; do [[ -n $b ]] && items+=("$b" "${addr:-no address on the host}"); done < <(bridges)
-  ((${#items[@]})) || die "no network bridge found"
-  [[ " ${items[*]} " == *" $def "* ]] || def=${items[0]}
-  tui_menu BRIDGE "Network bridge. Choose the LAN side, not the bridge that goes to the ISP." "$def" "${items[@]}"
 }
 
 ask_storage() {
@@ -91,7 +72,7 @@ $DOMAIN must not be inside it." "ts.${DOMAIN#*.}" v_base
   ask_storage
   ask_bridge
   tui_input IP "Static IPv4 address with prefix, e.g. 192.168.1.21/24" "" v_cidr
-  gw_def=$(ip route show default dev "$BRIDGE" 2>/dev/null | awk '$2=="via"{print $3; exit}')
+  gw_def=$(ip route show default 2>/dev/null | awk '$2=="via"{print $3; exit}')
   [[ ${gw_def%.*} == "${IP%.*}" ]] || gw_def="${IP%.*}.1"
   tui_input GW "Gateway" "$gw_def" v_ip
 
@@ -99,7 +80,7 @@ $DOMAIN must not be inside it." "ts.${DOMAIN#*.}" v_base
   local YES=${YES:-0}
   [[ $MODE == advanced ]] || YES=1
   tui_input DNS "DNS server of the container" "$GW" v_ip
-  tui_input VLAN "VLAN tag (empty = none)" "" v_vlan
+  tui_input VLAN "VLAN tag (empty = none)" "$AUTO_VLAN" v_vlan
   tui_input CT_HOSTNAME "Container host name" headscale v_name
   tui_input CORES "CPU cores" 1 v_num
   tui_input MEMORY "Memory in MB" 1024 v_mem

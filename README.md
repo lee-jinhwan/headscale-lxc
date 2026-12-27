@@ -95,7 +95,7 @@ LXC 안에서는 `hs-manage`를 씁니다. `pct enter <CTID>`로 들어갑니다
 | 고정 IP | `IP` | 없음 (필수, 예: `192.168.1.21/24`) |
 | 게이트웨이 | `GW` | 브리지에 맞춰 제안 |
 
-- 브리지는 **LAN 쪽**을 고르세요. 통신사 회선에 연결된 WAN 브리지를 고르면 안 됩니다.
+- 브리지는 **LAN 쪽**을 고르세요. 통신사 회선에 연결된 WAN 브리지를 고르면 안 됩니다. Proxmox 자신이 쓰는 브리지에는 `Proxmox's own network`라고 표시됩니다. Linux 브리지와 Open vSwitch 브리지를 모두 지원합니다.
 - 공개 도메인은 MagicDNS 도메인 안에 있으면 안 됩니다. `hs.example.com`과 `ts.example.com`은 괜찮습니다.
 
 ### 고급 모드에서만 묻는 항목
@@ -103,7 +103,7 @@ LXC 안에서는 `hs-manage`를 씁니다. `pct enter <CTID>`로 들어갑니다
 | 항목 | 변수 | 기본값 |
 |---|---|---|
 | DNS 서버 | `DNS` | 게이트웨이 |
-| VLAN 태그 | `VLAN` | 없음 |
+| VLAN 태그 | `VLAN` | Proxmox와 같은 브리지면 같은 태그, 아니면 없음 |
 | 호스트 이름 | `CT_HOSTNAME` | `headscale` |
 | CPU / 메모리(MB) / 디스크(GB) | `CORES` `MEMORY` `DISK` | `1` / `1024` / `8` |
 | Headplane 버전 | `HP_VERSION` | `0.8.4` |
@@ -238,6 +238,7 @@ tests/         문법 검사와 통합 테스트
 
 ```bash
 bash tests/lint.sh                                       # bash 4 이상, shellcheck 필요
+bash tests/bridges.sh                                    # 브리지 찾기
 DOCKER_CONTEXT=<컨텍스트> bash tests/integration.sh      # Docker 필요
 ```
 

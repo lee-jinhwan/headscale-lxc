@@ -2,7 +2,7 @@
 # Entry point on the Proxmox VE host.
 set -Eeuo pipefail
 ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
-for f in lib/common lib/versions host/validate host/tui host/settings host/container host/commands; do
+for f in lib/common lib/versions host/validate host/tui host/network host/settings host/container host/commands; do
   # shellcheck source=/dev/null
   . "$ROOT/$f.sh"
 done
